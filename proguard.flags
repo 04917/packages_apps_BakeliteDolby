@@ -1,0 +1,7 @@
+-keep class org.bakelite.dolby.BootCompletedReceiver { *; }
+-keep class org.bakelite.dolby.audio.DolbyAudioEffect { *; }
+-keep class org.bakelite.dolby.provider.SummaryProvider { *; }
+-keep class org.bakelite.dolby.service.DolbyEffectService { *; }
+-keep class org.bakelite.dolby.tile.DolbyTileService { *; }
+-keep class org.bakelite.dolby.ui.DolbyActivity { *; }
+-keep class org.bakelite.dolby.ui.viewmodel.** { *; }

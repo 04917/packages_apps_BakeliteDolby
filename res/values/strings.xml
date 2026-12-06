@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 BakeliteDolby
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- App identity -->
+    <string name="dolby_title">Dolby Atmos</string>
+
+    <!-- Navigation -->
+    <string name="nav_atmos">Atmos</string>
+    <string name="nav_equalizer">Equalizer</string>
+    <string name="nav_tuning">Tuning</string>
+
+    <!-- Status -->
+    <string name="dolby_on">On</string>
+    <string name="dolby_off">Off</string>
+    <string name="dolby_on_with_profile">On · %1$s</string>
+    <string name="dolby_unknown">Unknown</string>
+    <string name="dolby_active_summary">Spatial processing active</string>
+    <string name="dolby_inactive_summary">Audio passes through unmodified</string>
+    <string name="dolby_unavailable_title">Dolby Atmos engine unavailable</string>
+    <string name="dolby_unavailable_body">Audio effect service could not be reached. Check that the Dolby DSP libraries are installed and restart audio.</string>
+    <string name="dolby_retry">Retry</string>
+
+    <!-- Audio output device -->
+    <string name="output_speaker">Built-in speaker</string>
+    <string name="output_headphones">Headphones</string>
+    <string name="output_bluetooth">Bluetooth audio</string>
+    <string name="output_usb">USB audio</string>
+
+    <!-- Profiles -->
+    <string name="section_profiles">Sound profile</string>
+    <string name="dolby_profile_dynamic">Dynamic</string>
+    <string name="dolby_profile_video">Movie</string>
+    <string name="dolby_profile_music">Music</string>
+    <string name="dolby_profile_game">Game</string>
+    <string name="dolby_profile_work">Voice</string>
+    <string name="dolby_profile_casual">Casual</string>
+    <string name="dolby_profile_mood">Mood</string>
+
+    <string name="dolby_profile_dynamic_desc">Automatically adapts tone and surround to what is playing</string>
+    <string name="dolby_profile_video_desc">Wide soundstage with clear dialogue for films and shows</string>
+    <string name="dolby_profile_music_desc">Balanced frequency response with richer detail</string>
+    <string name="dolby_profile_game_desc">Precise spatial cues and punchier low-end impact</string>
+    <string name="dolby_profile_work_desc">Brings speech forward for calls and podcasts</string>
+    <string name="dolby_profile_casual_desc">Relaxed tonal balance for everyday listening</string>
+    <string name="dolby_profile_mood_desc">Warm, enveloping acoustics for ambient listening</string>
+
+    <!-- Equalizer -->
+    <string name="section_equalizer">Equalizer</string>
+    <string name="eq_graphic_title">Graphic equalizer</string>
+    <string name="eq_graphic_subtitle">Current preset: %1$s</string>
+    <string name="eq_intelligent_title">Intelligent equalizer</string>
+    <string name="eq_intelligent_subtitle">Dynamic tonal shaping applied over your profile</string>
+    <string name="eq_band_mode_10">10-band</string>
+    <string name="eq_band_mode_15">15-band</string>
+    <string name="eq_band_mode_20">20-band</string>
+    <string name="eq_presets_title">Presets</string>
+    <string name="eq_save_preset">Save preset</string>
+    <string name="eq_flatten">Flatten</string>
+    <string name="eq_preset_name_label">Preset name</string>
+    <string name="eq_preset_name_placeholder">Warm headphones</string>
+    <string name="eq_preset_name_empty_error">Enter a name for this preset</string>
+    <string name="eq_preset_name_duplicate_error">A preset with this name already exists</string>
+    <string name="eq_preset_saved">Preset “%1$s” saved</string>
+    <string name="eq_preset_deleted">Preset “%1$s” deleted</string>
+    <string name="eq_flattened">Equalizer reset to flat</string>
+    <string name="eq_curve_hint">Drag points on the curve or adjust individual bands below</string>
+    <string name="eq_delete_preset_cd">Delete preset %1$s</string>
+    <string name="eq_reset_band_cd">Reset %1$s band to 0 dB</string>
+
+    <!-- IEQ -->
+    <string name="dolby_detailed">Detailed</string>
+    <string name="dolby_balanced">Balanced</string>
+    <string name="dolby_warm">Warm</string>
+
+    <!-- Presets -->
+    <string name="dolby_preset_default">Flat</string>
+    <string name="dolby_preset_custom">Custom</string>
+    <string name="dolby_preset_rock">Rock</string>
+    <string name="dolby_preset_jazz">Jazz</string>
+    <string name="dolby_preset_pop">Pop</string>
+    <string name="dolby_preset_classical">Classical</string>
+    <string name="dolby_preset_hiphop">Hip-hop</string>
+    <string name="dolby_preset_blues">Blues</string>
+    <string name="dolby_preset_electronic">Electronic</string>
+    <string name="dolby_preset_metal">Metal</string>
+    <string name="dolby_preset_acoustic">Acoustic</string>
+    <string name="dolby_preset_bass">Bass</string>
+    <string name="dolby_preset_beats">Beats</string>
+    <string name="dolby_preset_clear">Clear</string>
+    <string name="dolby_preset_deep">Deep</string>
+    <string name="dolby_preset_dubstep">Dubstep</string>
+    <string name="dolby_preset_hardstyle">Hardstyle</string>
+    <string name="dolby_preset_movie">Movie</string>
+    <string name="dolby_preset_rb">R&amp;B</string>
+    <string name="dolby_preset_vocal">Vocal</string>
+
+    <!-- Spatial & Audio Enhancements -->
+    <string name="section_enhancements">Sound processing</string>
+    <string name="volume_leveler_title">Volume leveler</string>
+    <string name="volume_leveler_summary">Keep loudness consistent across tracks and apps</string>
+    <string name="dialogue_enhancer_title">Dialogue enhancer</string>
+    <string name="dialogue_enhancer_summary">Improve voice clarity in movies and speech</string>
+    <string name="dialogue_amount_label">Voice boost</string>
+    <string name="virtualizer_speaker_title">Speaker virtualizer</string>
+    <string name="virtualizer_speaker_summary">Widen surround effect on built-in speakers</string>
+    <string name="virtualizer_headphone_title">Headphone virtualizer</string>
+    <string name="virtualizer_headphone_summary">Create spatial surround staging on headphones</string>
+    <string name="stereo_widening_title">Stereo widening</string>
+    <string name="stereo_widening_summary">Expand perceived stereo separation</string>
+
+    <!-- Tone Shaping (Tuning screen) -->
+    <string name="section_tone_shaping">Tone shaping</string>
+    <string name="bass_enhancer_title">Bass enhancer</string>
+    <string name="bass_enhancer_summary">Add low-frequency depth and warmth</string>
+    <string name="bass_curve_label">Bass curve</string>
+    <string name="dolby_bass_curve_balanced">Balanced</string>
+    <string name="dolby_bass_curve_sub_boost">Sub boost</string>
+    <string name="dolby_bass_curve_punch">Punch</string>
+    <string name="mid_enhancer_title">Midrange presence</string>
+    <string name="mid_enhancer_summary">Lift vocals and lead instruments</string>
+    <string name="treble_enhancer_title">Treble clarity</string>
+    <string name="treble_enhancer_summary">Bring out high-frequency sparkle and detail</string>
+
+    <!-- Behavior & Reset -->
+    <string name="section_behavior">Device behavior</string>
+    <string name="device_memory_title">Remember settings per output device</string>
+    <string name="device_memory_summary">Automatically restore Dolby state when switching between speaker and headphones</string>
+
+    <string name="section_reset">Reset</string>
+    <string name="reset_profile_title">Reset current profile</string>
+    <string name="reset_profile_summary">Restore %1$s defaults without affecting other profiles</string>
+    <string name="reset_all_title">Reset all profiles</string>
+    <string name="reset_all_summary">Clear custom tuning across every sound profile</string>
+
+    <!-- Dialogs & Actions -->
+    <string name="dialog_reset_profile_title">Reset %1$s profile?</string>
+    <string name="dialog_reset_profile_body">Equalizer bands, tone shaping, and spatial settings for %1$s will return to defaults. Saved custom presets remain intact.</string>
+    <string name="dialog_reset_all_title">Reset all profiles?</string>
+    <string name="dialog_reset_all_body">Custom tuning across all 7 sound profiles will be cleared and Dynamic profile will be selected.</string>
+    <string name="action_reset_profile">Reset profile</string>
+    <string name="action_reset_all">Reset all</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_undo">Undo</string>
+    <string name="snackbar_profile_reset">%1$s profile reset</string>
+    <string name="snackbar_all_reset">All profiles reset</string>
+</resources>

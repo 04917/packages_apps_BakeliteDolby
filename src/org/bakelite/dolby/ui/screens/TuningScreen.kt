@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DevicesOther
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SpeakerGroup
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.bakelite.dolby.R
+import org.bakelite.dolby.domain.models.DolbyBackendType
 import org.bakelite.dolby.domain.models.DolbyUiState
 import org.bakelite.dolby.ui.components.ExpressiveActionRow
 import org.bakelite.dolby.ui.components.ExpressiveSegmentedSelector
@@ -163,8 +165,30 @@ fun TuningScreen(
                     icon = Icons.Rounded.DevicesOther,
                     checked = uiState.settings.deviceStateMemoryEnabled,
                     enabled = true,
-                    position = GroupPosition.SINGLE,
+                    position = GroupPosition.TOP,
                     onCheckedChange = onToggleDeviceMemory,
+                )
+
+                val engineSummary = when (uiState.capabilities.backendType) {
+                    DolbyBackendType.DOLBY_DMS -> stringResource(
+                        R.string.engine_backend_dms,
+                        uiState.capabilities.engineVersion.ifBlank { "DAX3 DMS" },
+                    )
+                    DolbyBackendType.SAMSUNG_DAX3 -> stringResource(
+                        R.string.engine_backend_samsung_dax3,
+                        uiState.capabilities.engineVersion.ifBlank { "DAX3_S" },
+                    )
+                    DolbyBackendType.UNAVAILABLE -> stringResource(R.string.engine_backend_unavailable)
+                }
+
+                ExpressiveActionRow(
+                    title = stringResource(R.string.engine_backend_title),
+                    summary = engineSummary,
+                    icon = Icons.Rounded.Memory,
+                    position = GroupPosition.BOTTOM,
+                    enabled = true,
+                    onClick = {},
+                    trailing = {},
                 )
             }
         }

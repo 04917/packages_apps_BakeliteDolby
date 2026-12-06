@@ -27,10 +27,17 @@ class DolbyEffectService : Service() {
     private lateinit var repository: DolbyRepository
     private lateinit var deviceStateManager: DeviceStateManager
     private var previousActiveDevice: AudioDeviceInfo? = null
+    private var lastAudioMode: Int = AudioManager.MODE_NORMAL
+
+    private val debouncedDeviceChange = Runnable { handleDeviceChange() }
+    private val debouncedPostCallReapply = Runnable {
+        repository.reapplyAfterRouteChange()
+        repository.updateOutputDeviceState()
+    }
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
-            handleDeviceChange()
+            scheduleDeviceChange()
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
@@ -39,15 +46,25 @@ class DolbyEffectService : Service() {
                     deviceStateManager.saveSnapshot(deviceStateManager.deviceKey(device), repository)
                 }
             }
-            handleDeviceChange()
+            scheduleDeviceChange()
         }
     }
 
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
-            if (configs?.any { it.isActive } == true) {
-                repository.applySavedState()
+            if (configs?.any { it.isActive } == true && !isInCallMode()) {
+                repository.reapplyAfterRouteChange()
             }
+        }
+    }
+
+    private val audioModeListener = AudioManager.OnModeChangedListener { mode ->
+        val wasInCall = lastAudioMode == AudioManager.MODE_IN_CALL ||
+            lastAudioMode == AudioManager.MODE_IN_COMMUNICATION
+        lastAudioMode = mode
+        if (wasInCall && mode == AudioManager.MODE_NORMAL) {
+            handler.removeCallbacks(debouncedPostCallReapply)
+            handler.postDelayed(debouncedPostCallReapply, POST_CALL_REAPPLY_DELAY_MS)
         }
     }
 
@@ -55,6 +72,7 @@ class DolbyEffectService : Service() {
         super.onCreate()
         repository = DolbyRepository.getInstance(this)
         deviceStateManager = DeviceStateManager(this)
+        lastAudioMode = runCatching { audioManager.mode }.getOrDefault(AudioManager.MODE_NORMAL)
 
         val currentDevice = getCurrentOutputDevice()
         previousActiveDevice = currentDevice
@@ -63,15 +81,30 @@ class DolbyEffectService : Service() {
                 deviceStateManager.deviceKey(currentDevice),
                 repository,
             )
-            if (!restored) repository.applySavedState()
+            if (!restored) repository.reapplyAfterRouteChange()
         } else {
-            repository.applySavedState()
+            repository.reapplyAfterRouteChange()
         }
         repository.updateOutputDeviceState()
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
         audioManager.registerAudioPlaybackCallback(playbackCallback, handler)
+        try {
+            audioManager.addOnModeChangedListener(mainExecutor, audioModeListener)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to register audio mode listener", e)
+        }
         Log.d(TAG, "DolbyEffectService started")
+    }
+
+    private fun isInCallMode(): Boolean {
+        val mode = runCatching { audioManager.mode }.getOrDefault(AudioManager.MODE_NORMAL)
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+    }
+
+    private fun scheduleDeviceChange() {
+        handler.removeCallbacks(debouncedDeviceChange)
+        handler.postDelayed(debouncedDeviceChange, DEVICE_CHANGE_DEBOUNCE_MS)
     }
 
     private fun handleDeviceChange() {
@@ -82,14 +115,16 @@ class DolbyEffectService : Service() {
             deviceStateManager.saveSnapshot(deviceStateManager.deviceKey(oldDevice), repository)
         }
 
-        if (newDevice != null && repository.isDeviceStateMemoryEnabled()) {
-            val restored = deviceStateManager.restoreSnapshot(
-                deviceStateManager.deviceKey(newDevice),
-                repository,
-            )
-            if (!restored) repository.applySavedState()
-        } else {
-            repository.applySavedState()
+        if (!isInCallMode()) {
+            if (newDevice != null && repository.isDeviceStateMemoryEnabled()) {
+                val restored = deviceStateManager.restoreSnapshot(
+                    deviceStateManager.deviceKey(newDevice),
+                    repository,
+                )
+                if (!restored) repository.reapplyAfterRouteChange()
+            } else {
+                repository.reapplyAfterRouteChange()
+            }
         }
 
         previousActiveDevice = newDevice
@@ -112,7 +147,7 @@ class DolbyEffectService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        repository.applySavedState()
+        repository.reapplyAfterRouteChange()
         return START_STICKY
     }
 
@@ -125,6 +160,10 @@ class DolbyEffectService : Service() {
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         audioManager.unregisterAudioPlaybackCallback(playbackCallback)
+        try {
+            audioManager.removeOnModeChangedListener(audioModeListener)
+        } catch (_: Exception) {
+        }
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -132,6 +171,8 @@ class DolbyEffectService : Service() {
 
     companion object {
         private const val TAG = "DolbyEffectService"
+        private const val DEVICE_CHANGE_DEBOUNCE_MS = 150L
+        private const val POST_CALL_REAPPLY_DELAY_MS = 350L
 
         private val ATTRIBUTES_MEDIA = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)

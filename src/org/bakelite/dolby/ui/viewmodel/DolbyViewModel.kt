@@ -42,10 +42,11 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             combine(
                 repository.isAvailable,
+                repository.capabilities,
                 repository.outputType,
                 repository.outputDeviceName,
                 repository.stateVersion,
-            ) { _, _, _, _ -> Unit }.collect {
+            ) { _, _, _, _, _ -> Unit }.collect {
                 refresh()
             }
         }
@@ -192,8 +193,10 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun buildSnapshot(): DolbyUiState {
         val profile = repository.getCurrentProfile()
+        val caps = repository.capabilities.value
         return DolbyUiState(
             isAvailable = repository.isAvailable.value,
+            capabilities = caps,
             settings = DolbySettings(
                 enabled = repository.getDolbyEnabled(),
                 currentProfile = profile,
@@ -202,8 +205,8 @@ class DolbyViewModel(application: Application) : AndroidViewModel(application) {
             profileSettings = repository.getProfileSettings(profile),
             outputType = repository.outputType.value,
             outputDeviceName = repository.outputDeviceName.value,
-            stereoWideningSupported = repository.stereoWideningSupported,
-            volumeLevelerSupported = repository.volumeLevelerSupported,
+            stereoWideningSupported = caps.supportsStereoWidening,
+            volumeLevelerSupported = caps.supportsVolumeLeveler,
             previewGains = repository.getEqualizerGains(profile, BandMode.TEN_BAND),
         )
     }

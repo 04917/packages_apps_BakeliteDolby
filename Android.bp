@@ -16,6 +16,8 @@ android_app {
     overrides: [
         "MusicFX",
         "AudioFX",
+        "LunarisDolby",
+        "DolbyManager",
     ],
 
     static_libs: [

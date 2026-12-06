@@ -119,6 +119,9 @@ fun AtmosHomeScreen(
     val dialogueMax = integerResource(R.integer.dialogue_enhancer_max)
 
     val enabled = uiState.settings.enabled
+    val caps = uiState.capabilities
+    val visibleProfiles = ProfileMetas.filter { it.id in caps.supportedProfileIds }
+        .ifEmpty { ProfileMetas }
     val currentProfile = uiState.settings.currentProfile
     val currentProfileName = profileNames.getOrElse(currentProfile) {
         stringResource(R.string.dolby_unknown)
@@ -166,10 +169,10 @@ fun AtmosHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(
-                        items = ProfileMetas,
+                        items = visibleProfiles,
                         key = { _, meta -> meta.id },
-                    ) { index, meta ->
-                        val label = profileNames.getOrElse(index) { "" }
+                    ) { _, meta ->
+                        val label = profileNames.getOrElse(meta.id) { "" }
                         ProfilePillCard(
                             label = label,
                             icon = meta.icon,
@@ -204,158 +207,187 @@ fun AtmosHomeScreen(
                         ps.presetName.ifBlank { stringResource(R.string.dolby_preset_default) },
                     ),
                     icon = Icons.Rounded.Equalizer,
-                    position = GroupPosition.TOP,
-                    enabled = enabled,
+                    position = if (caps.supportsIeq) GroupPosition.TOP else GroupPosition.SINGLE,
+                    enabled = enabled && caps.supportsEqualizer,
                     onClick = onOpenEqualizer,
                     trailing = {
                         MiniFrequencySparkline(
                             bandGains = uiState.previewGains,
-                            enabled = enabled,
+                            enabled = enabled && caps.supportsEqualizer,
                         )
                     },
                 )
 
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (enabled) 1f else 0.52f),
-                    shape = groupItemShape(GroupPosition.BOTTOM),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Column(
+                if (caps.supportsIeq) {
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .alpha(if (enabled) 1f else 0.52f),
+                        shape = groupItemShape(GroupPosition.BOTTOM),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(R.string.eq_intelligent_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.eq_intelligent_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.eq_intelligent_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.eq_intelligent_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            ExpressiveSegmentedSelector(
+                                options = ieqNames,
+                                selectedIndex = ps.ieqPreset.coerceIn(0, ieqNames.lastIndex),
+                                enabled = enabled,
+                                onSelect = onSelectIeq,
                             )
                         }
-                        ExpressiveSegmentedSelector(
-                            options = ieqNames,
-                            selectedIndex = ps.ieqPreset.coerceIn(0, ieqNames.lastIndex),
-                            enabled = enabled,
-                            onSelect = onSelectIeq,
-                        )
                     }
                 }
             }
         }
 
         // 4. Sound Processing (Spatial, Dialogue, Volume Leveler)
-        item(key = "enhancements_section") {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SectionHeader(
-                    title = stringResource(R.string.section_enhancements),
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
+        val showVolume = caps.supportsVolumeLeveler
+        val showDialogue = caps.supportsDialogueEnhancer
+        val showVirtualizers = caps.supportsVirtualizers
+        val showStereo = caps.supportsStereoWidening
+        val enhancementKeys = buildList {
+            if (showVolume) add("volume")
+            if (showDialogue) add("dialogue")
+            if (showVirtualizers) {
+                add("hp_virt")
+                add("spk_virt")
+            }
+            if (showStereo) add("stereo")
+        }
 
-                val showVolume = uiState.volumeLevelerSupported
-                val showStereo = uiState.stereoWideningSupported
-
-                if (showVolume) {
-                    ExpressiveSwitchRow(
-                        title = stringResource(R.string.volume_leveler_title),
-                        summary = stringResource(R.string.volume_leveler_summary),
-                        icon = Icons.Rounded.VolumeUp,
-                        checked = ps.volumeLevelerEnabled,
-                        enabled = enabled,
-                        position = GroupPosition.TOP,
-                        onCheckedChange = onToggleVolumeLeveler,
-                    )
+        if (enhancementKeys.isNotEmpty()) {
+            item(key = "enhancements_section") {
+                fun positionFor(key: String): GroupPosition {
+                    val idx = enhancementKeys.indexOf(key)
+                    return when {
+                        enhancementKeys.size == 1 -> GroupPosition.SINGLE
+                        idx == 0 -> GroupPosition.TOP
+                        idx == enhancementKeys.lastIndex -> GroupPosition.BOTTOM
+                        else -> GroupPosition.MIDDLE
+                    }
                 }
 
-                ExpressiveSwitchRow(
-                    title = stringResource(R.string.dialogue_enhancer_title),
-                    summary = stringResource(R.string.dialogue_enhancer_summary),
-                    icon = Icons.Rounded.RecordVoiceOver,
-                    checked = ps.dialogueEnhancerEnabled,
-                    enabled = enabled,
-                    position = if (showVolume) GroupPosition.MIDDLE else GroupPosition.TOP,
-                    onCheckedChange = onToggleDialogueEnhancer,
-                    extraContent = {
-                        AnimatedVisibility(
-                            visible = ps.dialogueEnhancerEnabled && enabled,
-                            enter = expandVertically(DolbyMotion.spatialDefault()) + fadeIn(DolbyMotion.effectsDefault()),
-                            exit = shrinkVertically(DolbyMotion.spatialDefault()) + fadeOut(DolbyMotion.effectsFast()),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.dialogue_amount_label),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = "${ps.dialogueEnhancerAmount} / $dialogueMax",
-                                        style = DolbyType.LabelMediumTabular,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                Slider(
-                                    value = ps.dialogueEnhancerAmount
-                                        .coerceIn(dialogueMin, dialogueMax)
-                                        .toFloat(),
-                                    onValueChange = { onDialogueAmountChange(it.roundToInt()) },
-                                    valueRange = dialogueMin.toFloat()..dialogueMax.toFloat(),
-                                    steps = (dialogueMax - dialogueMin - 1).coerceAtLeast(0),
-                                    enabled = enabled,
-                                )
-                            }
-                        }
-                    },
-                )
-
-                ExpressiveSwitchRow(
-                    title = stringResource(R.string.virtualizer_headphone_title),
-                    summary = stringResource(R.string.virtualizer_headphone_summary),
-                    icon = Icons.Rounded.Headphones,
-                    checked = ps.headphoneVirtualizer,
-                    enabled = enabled,
-                    position = GroupPosition.MIDDLE,
-                    onCheckedChange = onToggleHeadphoneVirtualizer,
-                )
-
-                ExpressiveSwitchRow(
-                    title = stringResource(R.string.virtualizer_speaker_title),
-                    summary = stringResource(R.string.virtualizer_speaker_summary),
-                    icon = Icons.Rounded.Speaker,
-                    checked = ps.speakerVirtualizer,
-                    enabled = enabled,
-                    position = if (showStereo) GroupPosition.MIDDLE else GroupPosition.BOTTOM,
-                    onCheckedChange = onToggleSpeakerVirtualizer,
-                )
-
-                if (showStereo) {
-                    ExpressiveSliderRow(
-                        title = stringResource(R.string.stereo_widening_title),
-                        summary = stringResource(R.string.stereo_widening_summary),
-                        icon = Icons.Rounded.SurroundSound,
-                        value = ps.stereoWideningAmount.coerceIn(stereoMin, stereoMax).toFloat(),
-                        valueRange = stereoMin.toFloat()..stereoMax.toFloat(),
-                        valueLabel = "${ps.stereoWideningAmount}",
-                        enabled = enabled,
-                        position = GroupPosition.BOTTOM,
-                        onValueChange = { onStereoWideningChange(it.roundToInt()) },
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SectionHeader(
+                        title = stringResource(R.string.section_enhancements),
+                        modifier = Modifier.padding(bottom = 6.dp),
                     )
+
+                    if (showVolume) {
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.volume_leveler_title),
+                            summary = stringResource(R.string.volume_leveler_summary),
+                            icon = Icons.Rounded.VolumeUp,
+                            checked = ps.volumeLevelerEnabled,
+                            enabled = enabled,
+                            position = positionFor("volume"),
+                            onCheckedChange = onToggleVolumeLeveler,
+                        )
+                    }
+
+                    if (showDialogue) {
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.dialogue_enhancer_title),
+                            summary = stringResource(R.string.dialogue_enhancer_summary),
+                            icon = Icons.Rounded.RecordVoiceOver,
+                            checked = ps.dialogueEnhancerEnabled,
+                            enabled = enabled,
+                            position = positionFor("dialogue"),
+                            onCheckedChange = onToggleDialogueEnhancer,
+                            extraContent = {
+                                AnimatedVisibility(
+                                    visible = ps.dialogueEnhancerEnabled && enabled,
+                                    enter = expandVertically(DolbyMotion.spatialDefault()) + fadeIn(DolbyMotion.effectsDefault()),
+                                    exit = shrinkVertically(DolbyMotion.spatialDefault()) + fadeOut(DolbyMotion.effectsFast()),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.dialogue_amount_label),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = "${ps.dialogueEnhancerAmount} / $dialogueMax",
+                                                style = DolbyType.LabelMediumTabular,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        Slider(
+                                            value = ps.dialogueEnhancerAmount
+                                                .coerceIn(dialogueMin, dialogueMax)
+                                                .toFloat(),
+                                            onValueChange = { onDialogueAmountChange(it.roundToInt()) },
+                                            valueRange = dialogueMin.toFloat()..dialogueMax.toFloat(),
+                                            steps = (dialogueMax - dialogueMin - 1).coerceAtLeast(0),
+                                            enabled = enabled,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    if (showVirtualizers) {
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.virtualizer_headphone_title),
+                            summary = stringResource(R.string.virtualizer_headphone_summary),
+                            icon = Icons.Rounded.Headphones,
+                            checked = ps.headphoneVirtualizer,
+                            enabled = enabled,
+                            position = positionFor("hp_virt"),
+                            onCheckedChange = onToggleHeadphoneVirtualizer,
+                        )
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.virtualizer_speaker_title),
+                            summary = stringResource(R.string.virtualizer_speaker_summary),
+                            icon = Icons.Rounded.Speaker,
+                            checked = ps.speakerVirtualizer,
+                            enabled = enabled,
+                            position = positionFor("spk_virt"),
+                            onCheckedChange = onToggleSpeakerVirtualizer,
+                        )
+                    }
+
+                    if (showStereo) {
+                        ExpressiveSliderRow(
+                            title = stringResource(R.string.stereo_widening_title),
+                            summary = stringResource(R.string.stereo_widening_summary),
+                            icon = Icons.Rounded.SurroundSound,
+                            value = ps.stereoWideningAmount.coerceIn(stereoMin, stereoMax).toFloat(),
+                            valueRange = stereoMin.toFloat()..stereoMax.toFloat(),
+                            valueLabel = "${ps.stereoWideningAmount}",
+                            enabled = enabled,
+                            position = positionFor("stereo"),
+                            onValueChange = { onStereoWideningChange(it.roundToInt()) },
+                        )
+                    }
                 }
             }
         }

@@ -7,6 +7,25 @@ package org.bakelite.dolby.domain.models
 
 import androidx.compose.runtime.Immutable
 
+enum class DolbyBackendType {
+    DOLBY_DMS,
+    SAMSUNG_DAX3,
+    UNAVAILABLE,
+}
+
+@Immutable
+data class DolbyCapabilities(
+    val backendType: DolbyBackendType = DolbyBackendType.UNAVAILABLE,
+    val engineVersion: String = "",
+    val supportedProfileIds: List<Int> = listOf(0, 1, 2, 3, 4, 5, 6),
+    val supportsEqualizer: Boolean = true,
+    val supportsIeq: Boolean = true,
+    val supportsVolumeLeveler: Boolean = true,
+    val supportsDialogueEnhancer: Boolean = true,
+    val supportsVirtualizers: Boolean = true,
+    val supportsStereoWidening: Boolean = true,
+)
+
 enum class BandMode(val value: String, val bandCount: Int) {
     TEN_BAND("10", 10),
     FIFTEEN_BAND("15", 15),
@@ -87,6 +106,7 @@ data class ProfileSettings(
 @Immutable
 data class DolbyUiState(
     val isAvailable: Boolean = true,
+    val capabilities: DolbyCapabilities = DolbyCapabilities(),
     val settings: DolbySettings = DolbySettings(),
     val profileSettings: ProfileSettings = ProfileSettings(),
     val outputType: AudioOutputType = AudioOutputType.SPEAKER,

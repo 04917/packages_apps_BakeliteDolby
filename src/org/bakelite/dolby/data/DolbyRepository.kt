@@ -17,10 +17,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.bakelite.dolby.DolbyConstants
 import org.bakelite.dolby.DolbyConstants.DsParam
 import org.bakelite.dolby.R
-import org.bakelite.dolby.audio.DolbyAudioEffect
+import org.bakelite.dolby.audio.DolbyAudioBackend
+import org.bakelite.dolby.audio.DolbyBackendFactory
 import org.bakelite.dolby.domain.models.AudioOutputType
 import org.bakelite.dolby.domain.models.BandGain
 import org.bakelite.dolby.domain.models.BandMode
+import org.bakelite.dolby.domain.models.DolbyCapabilities
 import org.bakelite.dolby.domain.models.EqualizerPreset
 import org.bakelite.dolby.domain.models.ProfileSettings
 import kotlin.math.abs
@@ -37,11 +39,19 @@ class DolbyRepository private constructor(private val context: Context) {
         Context.MODE_PRIVATE,
     )
 
+    private val stereoWideningConfig: Boolean =
+        context.resources.getBoolean(R.bool.dolby_stereo_widening_supported)
+    private val volumeLevelerConfig: Boolean =
+        context.resources.getBoolean(R.bool.dolby_volume_leveler_supported)
+
     private val effectLock = Any()
-    private var dolbyEffect: DolbyAudioEffect? = createDolbyEffectOrNull()
+    private var dolbyEffect: DolbyAudioBackend? = createDolbyEffectOrNull()
 
     private val _isAvailable = MutableStateFlow(dolbyEffect != null)
     val isAvailable: StateFlow<Boolean> = _isAvailable.asStateFlow()
+
+    private val _capabilities = MutableStateFlow(dolbyEffect?.capabilities ?: DolbyCapabilities())
+    val capabilities: StateFlow<DolbyCapabilities> = _capabilities.asStateFlow()
 
     private val _outputType = MutableStateFlow(AudioOutputType.SPEAKER)
     val outputType: StateFlow<AudioOutputType> = _outputType.asStateFlow()
@@ -52,10 +62,10 @@ class DolbyRepository private constructor(private val context: Context) {
     private val _stateVersion = MutableStateFlow(0L)
     val stateVersion: StateFlow<Long> = _stateVersion.asStateFlow()
 
-    val stereoWideningSupported: Boolean =
-        context.resources.getBoolean(R.bool.dolby_stereo_widening_supported)
-    val volumeLevelerSupported: Boolean =
-        context.resources.getBoolean(R.bool.dolby_volume_leveler_supported)
+    val stereoWideningSupported: Boolean
+        get() = _capabilities.value.supportsStereoWidening
+    val volumeLevelerSupported: Boolean
+        get() = _capabilities.value.supportsVolumeLeveler
 
     private var cachedUserPresets: List<EqualizerPreset>? = null
     private val presetCacheLock = Any()
@@ -64,12 +74,13 @@ class DolbyRepository private constructor(private val context: Context) {
         updateOutputDeviceState()
     }
 
-    private fun createDolbyEffectOrNull(): DolbyAudioEffect? = try {
-        DolbyAudioEffect(EFFECT_PRIORITY, audioSession = 0)
-    } catch (e: Exception) {
-        DolbyConstants.dlog(TAG, "Dolby AudioEffect unavailable: ${e.message}")
-        null
-    }
+    private fun createDolbyEffectOrNull(): DolbyAudioBackend? =
+        DolbyBackendFactory.create(
+            priority = EFFECT_PRIORITY,
+            audioSession = 0,
+            stereoWideningConfig = stereoWideningConfig,
+            volumeLevelerConfig = volumeLevelerConfig,
+        )
 
     private fun notifyStateChanged() {
         _stateVersion.value = _stateVersion.value + 1
@@ -83,6 +94,7 @@ class DolbyRepository private constructor(private val context: Context) {
         dolbyEffect = createDolbyEffectOrNull()
         val available = dolbyEffect != null
         _isAvailable.value = available
+        _capabilities.value = dolbyEffect?.capabilities ?: DolbyCapabilities()
         if (available) {
             applySavedState()
         }
@@ -90,12 +102,13 @@ class DolbyRepository private constructor(private val context: Context) {
         available
     }
 
-    private fun ensureEffect(): DolbyAudioEffect? = synchronized(effectLock) {
+    private fun ensureEffect(): DolbyAudioBackend? = synchronized(effectLock) {
         val current = dolbyEffect
         if (current != null) {
             try {
                 if (current.hasControl()) {
                     _isAvailable.value = true
+                    _capabilities.value = current.capabilities
                     return current
                 }
                 DolbyConstants.dlog(TAG, "Lost AudioEffect control, recreating")
@@ -107,6 +120,7 @@ class DolbyRepository private constructor(private val context: Context) {
         val recreated = createDolbyEffectOrNull()
         dolbyEffect = recreated
         _isAvailable.value = recreated != null
+        _capabilities.value = recreated?.capabilities ?: DolbyCapabilities()
         if (recreated != null) {
             restoreSavedProfileIfNeeded(recreated)
         }
@@ -116,46 +130,58 @@ class DolbyRepository private constructor(private val context: Context) {
     private fun readSavedProfile(): Int? =
         defaultPrefs.getString(DolbyConstants.PREF_PROFILE, null)?.toIntOrNull()
 
-    private fun restoreSavedProfileIfNeeded(effect: DolbyAudioEffect) {
+    private fun restoreSavedProfileIfNeeded(effect: DolbyAudioBackend) {
         val savedProfile = readSavedProfile() ?: return
+        val effectiveProfile = if (savedProfile in effect.capabilities.supportedProfileIds) {
+            savedProfile
+        } else {
+            0
+        }
         try {
-            if (effect.profile != savedProfile) {
-                effect.profile = savedProfile
+            if (effect.profile != effectiveProfile) {
+                effect.profile = effectiveProfile
             }
-            restoreProfilePreset(effect, savedProfile)
-            applyProfileSettings(effect, savedProfile)
+            restoreProfilePreset(effect, effectiveProfile)
+            applyProfileSettings(effect, effectiveProfile)
         } catch (e: Exception) {
-            DolbyConstants.dlog(TAG, "Failed restoring profile $savedProfile: ${e.message}")
+            DolbyConstants.dlog(TAG, "Failed restoring profile $effectiveProfile: ${e.message}")
         }
     }
 
-    private fun applyProfileSettings(effect: DolbyAudioEffect, profile: Int) {
+    private fun applyProfileSettings(effect: DolbyAudioBackend, profile: Int) {
         val prefs = getProfilePrefs(profile)
+        val caps = effect.capabilities
         try {
-            val ieqPreset = prefs.getString(DolbyConstants.PREF_IEQ, "0")?.toIntOrNull() ?: 0
-            effect.setDapParameter(DsParam.IEQ_PRESET, ieqPreset, profile)
+            if (caps.supportsIeq) {
+                val ieqPreset = prefs.getString(DolbyConstants.PREF_IEQ, "0")?.toIntOrNull() ?: 0
+                effect.setDapParameter(DsParam.IEQ_PRESET, ieqPreset, profile)
+            }
 
-            val hpVirtualizer = prefs.getBoolean(DolbyConstants.PREF_HP_VIRTUALIZER, false)
-            effect.setDapParameter(DsParam.HEADPHONE_VIRTUALIZER, hpVirtualizer, profile)
+            if (caps.supportsVirtualizers) {
+                val hpVirtualizer = prefs.getBoolean(DolbyConstants.PREF_HP_VIRTUALIZER, false)
+                effect.setDapParameter(DsParam.HEADPHONE_VIRTUALIZER, hpVirtualizer, profile)
 
-            val spkVirtualizer = prefs.getBoolean(DolbyConstants.PREF_SPK_VIRTUALIZER, false)
-            effect.setDapParameter(DsParam.SPEAKER_VIRTUALIZER, spkVirtualizer, profile)
+                val spkVirtualizer = prefs.getBoolean(DolbyConstants.PREF_SPK_VIRTUALIZER, false)
+                effect.setDapParameter(DsParam.SPEAKER_VIRTUALIZER, spkVirtualizer, profile)
+            }
 
-            if (stereoWideningSupported) {
+            if (caps.supportsStereoWidening) {
                 val stereoWidening = prefs.getInt(DolbyConstants.PREF_STEREO_WIDENING, 32)
                 effect.setDapParameter(DsParam.STEREO_WIDENING_AMOUNT, stereoWidening, profile)
             }
 
-            val dialogueEnabled = prefs.getBoolean(DolbyConstants.PREF_DIALOGUE, false)
-            effect.setDapParameter(DsParam.DIALOGUE_ENHANCER_ENABLE, dialogueEnabled, profile)
+            if (caps.supportsDialogueEnhancer) {
+                val dialogueEnabled = prefs.getBoolean(DolbyConstants.PREF_DIALOGUE, false)
+                effect.setDapParameter(DsParam.DIALOGUE_ENHANCER_ENABLE, dialogueEnabled, profile)
 
-            val dialogueAmount = prefs.getInt(DolbyConstants.PREF_DIALOGUE_AMOUNT, 6)
-            effect.setDapParameter(DsParam.DIALOGUE_ENHANCER_AMOUNT, dialogueAmount, profile)
+                val dialogueAmount = prefs.getInt(DolbyConstants.PREF_DIALOGUE_AMOUNT, 6)
+                effect.setDapParameter(DsParam.DIALOGUE_ENHANCER_AMOUNT, dialogueAmount, profile)
+            }
 
             val bassEnabled = prefs.getBoolean(DolbyConstants.PREF_BASS, false)
             effect.setDapParameter(DsParam.BASS_ENHANCER_ENABLE, bassEnabled, profile)
 
-            if (volumeLevelerSupported) {
+            if (caps.supportsVolumeLeveler) {
                 val volumeLeveler = prefs.getBoolean(DolbyConstants.PREF_VOLUME, false)
                 effect.setDapParameter(DsParam.VOLUME_LEVELER_ENABLE, volumeLeveler, profile)
             }
@@ -164,7 +190,7 @@ class DolbyRepository private constructor(private val context: Context) {
         }
     }
 
-    private fun restoreProfilePreset(effect: DolbyAudioEffect, profile: Int) {
+    private fun restoreProfilePreset(effect: DolbyAudioBackend, profile: Int) {
         try {
             val savedGains = getProfilePrefs(profile).getString(DolbyConstants.PREF_PRESET, null)
                 ?: return
@@ -188,6 +214,27 @@ class DolbyRepository private constructor(private val context: Context) {
             notifyStateChanged()
         } catch (e: Exception) {
             DolbyConstants.dlog(TAG, "Failed applying saved state: ${e.message}")
+        }
+    }
+
+    /**
+     * MediaTek audio HALs can reset session-0 effect parameters when transitioning out of
+     * voice calls or switching output routes; re-applies state and recreates the effect if lost.
+     */
+    fun reapplyAfterRouteChange() {
+        val mode = try {
+            audioManager.mode
+        } catch (_: Exception) {
+            AudioManager.MODE_NORMAL
+        }
+        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) {
+            DolbyConstants.dlog(TAG, "Skipping reapply during active call mode=$mode")
+            return
+        }
+        if (ensureEffect() == null) {
+            reconnect()
+        } else {
+            applySavedState()
         }
     }
 

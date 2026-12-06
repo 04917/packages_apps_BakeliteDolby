@@ -9,23 +9,43 @@ package org.bakelite.dolby.audio
 import android.media.audiofx.AudioEffect
 import org.bakelite.dolby.DolbyConstants
 import org.bakelite.dolby.DolbyConstants.DsParam
+import org.bakelite.dolby.domain.models.DolbyBackendType
+import org.bakelite.dolby.domain.models.DolbyCapabilities
 import java.util.UUID
 
-class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
+class DolbyAudioEffect(
+    priority: Int,
+    audioSession: Int,
+    stereoWideningConfig: Boolean = true,
+    volumeLevelerConfig: Boolean = true,
+) : AudioEffect(
     EFFECT_TYPE_NULL,
     EFFECT_TYPE_DAP,
     priority,
     audioSession,
-) {
+), DolbyAudioBackend {
 
-    var dsOn: Boolean
+    override val capabilities: DolbyCapabilities = DolbyCapabilities(
+        backendType = DolbyBackendType.DOLBY_DMS,
+        engineVersion = runCatching { descriptor?.name.orEmpty() }.getOrDefault("")
+            .ifBlank { "DAX3 DMS" },
+        supportedProfileIds = listOf(0, 1, 2, 3, 4, 5, 6),
+        supportsEqualizer = true,
+        supportsIeq = true,
+        supportsVolumeLeveler = volumeLevelerConfig,
+        supportsDialogueEnhancer = true,
+        supportsVirtualizers = true,
+        supportsStereoWidening = stereoWideningConfig,
+    )
+
+    override var dsOn: Boolean
         get() = getIntParam(EFFECT_PARAM_ENABLE) == 1
         set(value) {
             setIntParam(EFFECT_PARAM_ENABLE, if (value) 1 else 0)
             enabled = value
         }
 
-    var profile: Int
+    override var profile: Int
         get() = getIntParam(EFFECT_PARAM_PROFILE)
         set(value) {
             setIntParam(EFFECT_PARAM_PROFILE, value)
@@ -49,12 +69,12 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         }
     }
 
-    fun resetProfileSpecificSettings(profile: Int = this.profile) {
+    override fun resetProfileSpecificSettings(profile: Int) {
         DolbyConstants.dlog(TAG, "resetProfileSpecificSettings: profile=$profile")
         setIntParam(EFFECT_PARAM_RESET_PROFILE_SETTINGS, profile)
     }
 
-    fun setDapParameter(param: DsParam, values: IntArray, profile: Int = this.profile) {
+    override fun setDapParameter(param: DsParam, values: IntArray, profile: Int) {
         DolbyConstants.dlog(TAG, "setDapParameter: profile=$profile param=$param")
         val length = values.size
         val buf = ByteArray((length + 4) * 4)
@@ -66,13 +86,7 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         checkStatus(setParameter(EFFECT_PARAM_CPDP_VALUES, buf))
     }
 
-    fun setDapParameter(param: DsParam, enable: Boolean, profile: Int = this.profile) =
-        setDapParameter(param, intArrayOf(if (enable) 1 else 0), profile)
-
-    fun setDapParameter(param: DsParam, value: Int, profile: Int = this.profile) =
-        setDapParameter(param, intArrayOf(value), profile)
-
-    fun getDapParameter(param: DsParam, profile: Int = this.profile): IntArray {
+    override fun getDapParameter(param: DsParam, profile: Int): IntArray {
         DolbyConstants.dlog(TAG, "getDapParameter: profile=$profile param=$param")
         val length = param.length
         val buf = ByteArray((length + 2) * 4)
@@ -81,15 +95,9 @@ class DolbyAudioEffect(priority: Int, audioSession: Int) : AudioEffect(
         return byteArrayToInt32Array(buf, length)
     }
 
-    fun getDapParameterBool(param: DsParam, profile: Int = this.profile): Boolean =
-        getDapParameter(param, profile)[0] == 1
-
-    fun getDapParameterInt(param: DsParam, profile: Int = this.profile): Int =
-        getDapParameter(param, profile)[0]
-
     companion object {
         private const val TAG = "DolbyAudioEffect"
-        private val EFFECT_TYPE_DAP = UUID.fromString("9d4921da-8225-4f29-aefa-39537a04bcaa")
+        val EFFECT_TYPE_DAP: UUID = UUID.fromString("9d4921da-8225-4f29-aefa-39537a04bcaa")
 
         private const val EFFECT_PARAM_ENABLE = 0
         private const val EFFECT_PARAM_CPDP_VALUES = 5
